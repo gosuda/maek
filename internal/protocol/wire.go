@@ -118,6 +118,7 @@ type ServiceSpec struct {
 	Alias       string `json:"alias,omitempty"`
 	Description string `json:"description,omitempty"`
 	Thumbnail   string `json:"thumbnail,omitempty"`
+	NoWidget    bool   `json:"no_widget,omitempty"`
 }
 
 type RegisterServices struct {

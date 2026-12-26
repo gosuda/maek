@@ -53,11 +53,13 @@ Agent Flags:
   -desc, -d string       Short description (optional, auto-detected)
   -thumb string          Thumbnail URL or image avatar (optional, auto-detected)
   -target, -t string     Local target HTTP URL (default "http://localhost:3000")
+  -no-widget             Disable floating widget injection for this service
 
 Examples:
   maek server -p 8080
   maek agent -s ws://1.2.3.4:8080 -t http://localhost:3000
   maek agent -s ws://1.2.3.4:8080 -a dev-app -t http://localhost:3000
+  maek agent -s ws://1.2.3.4:8080 -t http://localhost:3000 --no-widget
 `, version.Version)
 }
 
@@ -89,6 +91,7 @@ func runAgent(args []string) {
 	desc := fs.String("desc", "", "Short description")
 	dShort := fs.String("d", "", "Short description (short)")
 	thumb := fs.String("thumb", "", "Thumbnail URL or image avatar")
+	noWidget := fs.Bool("no-widget", false, "Disable floating widget injection for this service")
 	target := fs.String("target", "http://localhost:3000", "Local target URL")
 	tShort := fs.String("t", "", "Local target URL (short)")
 	_ = fs.Parse(args)
@@ -121,6 +124,7 @@ func runAgent(args []string) {
 			Description: serviceDesc,
 			Thumbnail:   *thumb,
 			Target:      targetURL,
+			NoWidget:    *noWidget,
 		}},
 	})
 	if err != nil {

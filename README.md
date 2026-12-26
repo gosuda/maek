@@ -145,6 +145,9 @@ maek agent -s ws://<VPS-IP>:8080 -t http://localhost:3000
 
 # Or with custom name and ID
 maek agent -s ws://<VPS-IP>:8080 -n dev-app -i my-app -t http://localhost:3000
+
+# Hide the floating widget (e.g. for demos or screenshots)
+maek agent -s ws://<VPS-IP>:8080 -t http://localhost:3000 --no-widget
 ```
 
 ### 4. Access & Share
@@ -214,6 +217,7 @@ Flags:
   -desc, -d string     Short description (optional, auto-detected)
   -thumb string        Thumbnail URL or image avatar (optional, auto-detected)
   -target, -t string   Local target HTTP URL (default "http://localhost:3000")
+  -no-widget             Disable floating widget injection for this service
 ```
 
 ---

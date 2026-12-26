@@ -25,10 +25,15 @@ type HTTPStreamOpener interface {
 	OpenHTTP(serviceID string) (net.Conn, error)
 }
 
-func BuildTunnelProxy(opener HTTPStreamOpener, serviceID, serviceAlias string) *httputil.ReverseProxy {
+type proxyTarget struct {
+	id, alias string
+	noWidget  bool
+}
+
+func (target proxyTarget) tunnel(opener HTTPStreamOpener) *httputil.ReverseProxy {
 	transport := &http.Transport{
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			return opener.OpenHTTP(serviceID)
+			return opener.OpenHTTP(target.id)
 		},
 		MaxIdleConns:          100,
 		IdleConnTimeout:       90 * time.Second,
@@ -44,7 +49,7 @@ func BuildTunnelProxy(opener HTTPStreamOpener, serviceID, serviceAlias string) *
 			}
 		},
 		Transport:      transport,
-		ModifyResponse: BuildResponseModifier(serviceID, serviceAlias),
+		ModifyResponse: target.modifyResponse,
 		ErrorHandler: func(w http.ResponseWriter, req *http.Request, err error) {
 			w.WriteHeader(http.StatusBadGateway)
 			_, _ = w.Write([]byte("502 Bad Gateway - maek could not reach agent: " + err.Error()))
@@ -68,54 +73,55 @@ func InjectFloatScript(htmlContent []byte, serviceID, serviceAlias string) []byt
 	return append(cleaned, []byte(scriptTag)...)
 }
 
-func BuildResponseModifier(serviceID, serviceAlias string) func(*http.Response) error {
-	return func(resp *http.Response) error {
-		if resp.Request != nil && resp.Request.URL.Path == "/" {
-			resp.Header.Set("Cache-Control", "no-cache, no-store, must-revalidate")
-			resp.Header.Set("Pragma", "no-cache")
-			resp.Header.Set("Expires", "0")
+func (target proxyTarget) modifyResponse(resp *http.Response) error {
+	if resp.Request != nil && resp.Request.URL.Path == "/" {
+		resp.Header.Set("Cache-Control", "no-cache, no-store, must-revalidate")
+		resp.Header.Set("Pragma", "no-cache")
+		resp.Header.Set("Expires", "0")
+	}
+	if cookies := resp.Header["Set-Cookie"]; len(cookies) > 0 {
+		newCookies := make([]string, len(cookies))
+		for i, c := range cookies {
+			cleaned := domainAttrRegex.ReplaceAllString(c, "")
+			cleaned = secureAttrRegex.ReplaceAllString(cleaned, "")
+			newCookies[i] = cleaned
 		}
-		if cookies := resp.Header["Set-Cookie"]; len(cookies) > 0 {
-			newCookies := make([]string, len(cookies))
-			for i, c := range cookies {
-				cleaned := domainAttrRegex.ReplaceAllString(c, "")
-				cleaned = secureAttrRegex.ReplaceAllString(cleaned, "")
-				newCookies[i] = cleaned
-			}
-			resp.Header["Set-Cookie"] = newCookies
-		}
-		cType := strings.ToLower(resp.Header.Get("Content-Type"))
-		if !strings.Contains(cType, "text/html") {
-			return nil
-		}
-		encoding := strings.ToLower(resp.Header.Get("Content-Encoding"))
-		var reader io.Reader = resp.Body
-		isGzip := strings.Contains(encoding, "gzip")
-		if isGzip {
-			gzReader, err := gzip.NewReader(resp.Body)
-			if err != nil {
-				return nil
-			}
-			defer gzReader.Close()
-			reader = gzReader
-		} else if encoding != "" && encoding != "identity" {
-			return nil
-		}
-		rawBody, err := io.ReadAll(reader)
+		resp.Header["Set-Cookie"] = newCookies
+	}
+	if target.noWidget {
+		return nil
+	}
+	cType := strings.ToLower(resp.Header.Get("Content-Type"))
+	if !strings.Contains(cType, "text/html") {
+		return nil
+	}
+	encoding := strings.ToLower(resp.Header.Get("Content-Encoding"))
+	var reader io.Reader = resp.Body
+	isGzip := strings.Contains(encoding, "gzip")
+	if isGzip {
+		gzReader, err := gzip.NewReader(resp.Body)
 		if err != nil {
 			return nil
 		}
-		_ = resp.Body.Close()
-		modified := InjectFloatScript(rawBody, serviceID, serviceAlias)
-		if isGzip {
-			resp.Header.Del("Content-Encoding")
-		}
-		resp.Header.Del("Content-Security-Policy")
-		resp.Header.Del("Content-Security-Policy-Report-Only")
-		resp.Header.Del("Etag")
-		resp.Body = io.NopCloser(bytes.NewReader(modified))
-		resp.ContentLength = int64(len(modified))
-		resp.Header.Set("Content-Length", strconv.Itoa(len(modified)))
+		defer gzReader.Close()
+		reader = gzReader
+	} else if encoding != "" && encoding != "identity" {
 		return nil
 	}
+	rawBody, err := io.ReadAll(reader)
+	if err != nil {
+		return nil
+	}
+	_ = resp.Body.Close()
+	modified := InjectFloatScript(rawBody, target.id, target.alias)
+	if isGzip {
+		resp.Header.Del("Content-Encoding")
+	}
+	resp.Header.Del("Content-Security-Policy")
+	resp.Header.Del("Content-Security-Policy-Report-Only")
+	resp.Header.Del("Etag")
+	resp.Body = io.NopCloser(bytes.NewReader(modified))
+	resp.ContentLength = int64(len(modified))
+	resp.Header.Set("Content-Length", strconv.Itoa(len(modified)))
+	return nil
 }

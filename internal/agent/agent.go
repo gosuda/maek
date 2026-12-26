@@ -24,6 +24,7 @@ type ServiceConfig struct {
 	Description string
 	Thumbnail   string
 	Target      string
+	NoWidget    bool
 }
 
 type Config struct {
@@ -186,6 +187,7 @@ func (a *Agent) connectAndServe(ctx context.Context) error {
 			Alias:       svc.cfg.Alias,
 			Description: svc.cfg.Description,
 			Thumbnail:   svc.cfg.Thumbnail,
+			NoWidget:    svc.cfg.NoWidget,
 		})
 	}
 	if err := tunnel.WriteControl(hsCtx, wsConn, protocol.MsgRegisterV1, register); err != nil {
