@@ -121,7 +121,8 @@ func (s *Server) handleAgentWebSocket(w http.ResponseWriter, r *http.Request) {
 			ConnectedAt: connectedAt.Add(time.Duration(i) * time.Nanosecond),
 			RemoteAddr:  r.RemoteAddr,
 		}
-		proxy := BuildTunnelProxy(tunnelSession, info.ID, info.Alias)
+		target := proxyTarget{id: info.ID, alias: info.Alias, noWidget: item.spec.NoWidget}
+		proxy := target.tunnel(tunnelSession)
 		_, registration, err := s.registry.Activate(item.reservation, info, proxy)
 		if err != nil {
 			for _, active := range registrations {
